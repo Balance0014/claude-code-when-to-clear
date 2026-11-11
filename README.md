@@ -6,6 +6,8 @@
 
 ![when-to-clear report: 81% of the work happened in conversations over 200k tokens; restarting at 200k would have saved about a quarter](docs/demo.svg)
 
+This is a local report, a Claude Code Stop hook, and a handoff skill for people whose Claude Code usage gets eaten by long conversations. It reads the token counts already saved in your sessions, shows how much of the work happened after the context got large, reminds you when it's time to /clear, and can write a handoff note so a new session can pick up where you left off. Nothing is sent anywhere.
+
 Every reply re-sends the whole conversation. Caching cuts the price of that to a tenth, but at 400k tokens even "ok, go on" re-reads 400k tokens before the model writes a word.
 
 I ran the report on my own sessions on October 28, 2026. Over the last 7 days (93 transcripts, including subagents, and 9,981 replies):
@@ -84,6 +86,23 @@ The report reads the token counts Claude Code already saves with every reply in 
 The saving replays your own history. Whenever a conversation would have passed the size you set, it restarts from that session's own starting size plus 30k (a ~5k note and ~25k of files read again), and it charges for writing the note. It assumes the rest of the session would have gone the same way. If your agent has to re-read much more after a restart, your real saving is smaller; change `HANDOFF` in the script to model that.
 
 Nothing is sent anywhere. Codex logs aren't supported yet. On Windows, if `python3` isn't on your PATH, use `python` instead.
+
+## FAQ
+
+**What does when-to-clear actually do?**  
+Three things: a report you run locally on your Claude Code transcripts, a Stop hook that reminds you when a conversation passes 200k tokens (it never blocks), and a handoff skill that writes `HANDOFF.md` so you can `/clear` and continue.
+
+**Does it send my sessions anywhere?**  
+No. The report reads token counts Claude Code already saves in `~/.claude/projects`. Nothing is sent anywhere.
+
+**Will the reminder stop my agent?**  
+No. It only leaves a short note, once per 100k past the threshold you set (default 200k).
+
+**Does it work with Codex?**  
+The handoff skill can be installed for other agents with `npx skills add Balance0014/claude-code-when-to-clear`. Codex logs aren't supported by the report yet.
+
+**How do I run the report?**  
+Clone the repo (or download `when_to_clear.py`) and run `python3 when_to_clear.py`. Options include `--days 30`, `--at 150k`, and `--json`.
 
 ## Why I built it
 
