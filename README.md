@@ -111,3 +111,5 @@ I run a one-person company on 18 Claude Code sessions and about 20 scheduled AI 
 ---
 
 Made by [Balance Zhao](https://github.com/Balance0014). I post new tools on [X](https://x.com/balance0014).
+
+**More from [Balance Zhao](https://github.com/Balance0014):** [Post-quantum blockchain map](https://github.com/Balance0014/post-quantum-blockchains) (open for submissions) · [claim-check](https://github.com/Balance0014/claude-code-claim-check) · [one-person-ai-company](https://github.com/Balance0014/one-person-ai-company) · [telegram-rug-checker](https://github.com/Balance0014/telegram-rug-checker) · [reddit-lead-finder](https://github.com/Balance0014/reddit-lead-finder)
