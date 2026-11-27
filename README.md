@@ -6,6 +6,8 @@
 
 ![when-to-clear report: 81% of the work happened in conversations over 200k tokens; restarting at 200k would have saved about a quarter](docs/demo.svg)
 
+This is a local report, a Claude Code Stop hook, and a handoff skill for people whose Claude Code usage gets eaten by long conversations. It reads the token counts already saved in your sessions, shows how much of the work happened after the context got large, reminds you when it's time to /clear, and can write a handoff note so a new session can pick up where you left off. Nothing is sent anywhere.
+
 Install in Claude Code:
 
 ```text
@@ -14,8 +16,6 @@ Install in Claude Code:
 ```
 
 That adds the /clear reminder and the handoff skill. The usage report runs from a clone: `python3 when_to_clear.py`.
-
-This is a local report, a Claude Code Stop hook, and a handoff skill for people whose Claude Code usage gets eaten by long conversations. It reads the token counts already saved in your sessions, shows how much of the work happened after the context got large, reminds you when it's time to /clear, and can write a handoff note so a new session can pick up where you left off. Nothing is sent anywhere.
 
 Every reply re-sends the whole conversation. Caching cuts the price of that to a tenth, but at 400k tokens even "ok, go on" re-reads 400k tokens before the model writes a word.
 
