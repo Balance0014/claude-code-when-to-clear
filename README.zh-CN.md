@@ -2,9 +2,18 @@
 
 **看清 Claude Code 的用量有多少花在重读长对话上。到该 /clear 的时候，它会提醒你。**
 
-[English](README.md) · MIT · Python 3.9+，不用装任何依赖 · 只读本机文件
+[English](README.md) · MIT · Python 3.9+，不用装任何依赖 · 只读本机文件 · 作者 [Balance Zhao](https://x.com/balance0014)
 
 ![when-to-clear 报告：81% 的用量发生在对话超过 20 万 token 之后；到 20 万就重开，大约能省四分之一](docs/demo.svg)
+
+在 Claude Code 里安装：
+
+```text
+/plugin marketplace add Balance0014/claude-code-when-to-clear
+/plugin install when-to-clear@when-to-clear
+```
+
+装上就有 /clear 提醒和交接技能。用量报告要克隆仓库后运行 `python3 when_to_clear.py`。
 
 AI 每回一句话，都要把整段对话重新发一遍。有缓存，这部分只收一折，可对话到了 40 万 token，你哪怕只说一句「好，继续」，模型动笔之前也要先把这 40 万重读一遍。
 

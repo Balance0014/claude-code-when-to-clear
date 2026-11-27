@@ -2,9 +2,18 @@
 
 **Find out how much of your Claude Code usage goes to re-reading long conversations, and get told when it's time to /clear.**
 
-[中文说明](README.zh-CN.md) · MIT · Python 3.9+, no dependencies · reads local files only
+[中文说明](README.zh-CN.md) · MIT · Python 3.9+, no dependencies · reads local files only · by [Balance Zhao](https://x.com/balance0014)
 
 ![when-to-clear report: 81% of the work happened in conversations over 200k tokens; restarting at 200k would have saved about a quarter](docs/demo.svg)
+
+Install in Claude Code:
+
+```text
+/plugin marketplace add Balance0014/claude-code-when-to-clear
+/plugin install when-to-clear@when-to-clear
+```
+
+That adds the /clear reminder and the handoff skill. The usage report runs from a clone: `python3 when_to_clear.py`.
 
 This is a local report, a Claude Code Stop hook, and a handoff skill for people whose Claude Code usage gets eaten by long conversations. It reads the token counts already saved in your sessions, shows how much of the work happened after the context got large, reminds you when it's time to /clear, and can write a handoff note so a new session can pick up where you left off. Nothing is sent anywhere.
 
