@@ -28,7 +28,7 @@ jobs:
           for i in 1 2; do
             echo '{"type":"assistant","timestamp":"2026-10-28T10:00:00Z","message":{"id":"m'$i'","usage":{"input_tokens":3,"cache_creation_input_tokens":2000,"cache_read_input_tokens":'$((150000 * i))',"output_tokens":500}}}'
           done > "$RUNNER_TEMP/t.jsonl"
-          out=$(echo "{\"transcript_path\":\"$RUNNER_TEMP/t.jsonl\",\"session_id\":\"ci\"}" | WHEN_TO_CLEAR_STATE="$RUNNER_TEMP/n.json" python when_to_clear.py hook --at 200k)
+          out=$(echo "{\"transcript_path\":\"$RUNNER_TEMP/t.jsonl\",\"session_id\":\"ci\"}" | HOME="$RUNNER_TEMP/home" python when_to_clear.py hook --at 200k)
           echo "$out"
           echo "$out" | python -c 'import json,sys; assert "302k" in json.load(sys.stdin)["systemMessage"]'
       - name: The report runs on an empty machine

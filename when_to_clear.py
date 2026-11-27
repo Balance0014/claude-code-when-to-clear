@@ -28,7 +28,8 @@ import sys
 from datetime import datetime, timedelta, timezone
 
 ROOT = os.path.expanduser('~/.claude/projects')
-STATE = os.environ.get('WHEN_TO_CLEAR_STATE') or os.path.expanduser('~/.claude/when-to-clear/nudged.json')
+# A fixed path, not an environment variable: a project's env block can set variables, and it shouldn't choose where the hook writes.
+STATE = os.path.expanduser('~/.claude/when-to-clear/nudged.json')
 W_READ, W_WRITE, W_OUT = 0.1, 1.25, 5.0
 # What a restart costs, on the cautious side: the new session starts from the same fixed overhead as
 # this one (system prompt, tools, CLAUDE.md), plus a ~5k handoff note and ~25k of files the agent
