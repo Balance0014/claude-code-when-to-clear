@@ -1,4 +1,4 @@
-# when-to-clear
+# when-to-clear: Claude Code token usage report and /clear reminder
 
 **Find out how much of your Claude Code usage goes to re-reading long conversations, and get told when it's time to /clear.**
 
@@ -98,6 +98,18 @@ Nothing is sent anywhere. Codex logs aren't supported yet. On Windows, if `pytho
 
 ## FAQ
 
+**Why does my Claude Code usage limit run out so fast?**  
+One common cause is long conversations. Every reply re-sends the whole conversation, so the same context counts again on each turn (at a tenth of the price when it hits the cache). In my own last 7 days, 81% of the work happened while a conversation was over 200k tokens. Run `python3 when_to_clear.py` to see your own share.
+
+**Does /clear reset my Claude Code usage limit?**  
+No. `/clear` starts a new conversation with empty context ([Claude Code commands](https://code.claude.com/docs/en/commands)); what you've already used stays used. It helps from then on: each later reply re-reads a small context instead of the long one. `/usage` shows where your plan limits stand.
+
+**Should I use /clear or /compact?**  
+`/compact` keeps the same conversation and replaces its history with a summary Claude writes. `/clear` starts empty. The handoff skill sits in between: the agent writes `HANDOFF.md` (what's done with proof, what's in progress, the next step), you `/clear` and paste one line, and the summary is a file you can read, fix and keep.
+
+**When should I clear the context in Claude Code?**  
+At a stopping point once the conversation is past about 200k tokens; that's the reminder's default, and you can change it with `--at`. On my history, restarting at 200k with a handoff note would have saved about a quarter of the work. Try other sizes with `python3 when_to_clear.py --at 150k`.
+
 **What does when-to-clear actually do?**  
 Three things: a report you run locally on your Claude Code transcripts, a Stop hook that reminds you when a conversation passes 200k tokens (it never blocks), and a handoff skill that writes `HANDOFF.md` so you can `/clear` and continue.
 
@@ -119,6 +131,13 @@ I run a one-person company on 18 Claude Code sessions and about 20 scheduled AI 
 
 ---
 
-Made by [Balance Zhao](https://github.com/Balance0014). I post new tools on [X](https://x.com/balance0014).
+<!-- more-from:start -->
+## More from Balance Zhao
 
-**More from [Balance Zhao](https://github.com/Balance0014):** [Post-quantum blockchain map](https://github.com/Balance0014/post-quantum-blockchains) (open for submissions) · [claim-check](https://github.com/Balance0014/claude-code-claim-check) · [one-person-ai-company](https://github.com/Balance0014/one-person-ai-company) · [telegram-rug-checker](https://github.com/Balance0014/telegram-rug-checker) · [reddit-lead-finder](https://github.com/Balance0014/reddit-lead-finder)
+Open-source tools by [Balance Zhao](https://github.com/Balance0014), an AI and crypto creator who researches post-quantum blockchains. New tools are posted on [X @balance0014](https://x.com/balance0014).
+
+- **Crypto research:** [Post-quantum blockchain map](https://github.com/Balance0014/post-quantum-blockchains) · [Rug-pull and honeypot checker bot for Telegram](https://github.com/Balance0014/telegram-rug-checker) · [Bitcoin and economic cycle dashboard](https://github.com/Balance0014/cycle-board-public)
+- **Claude Code and AI agents:** [Claude Code Stop hook that checks "done" claims](https://github.com/Balance0014/claude-code-claim-check) · **Claude Code token usage report and /clear reminder** (this repo) · [One-person AI company playbook](https://github.com/Balance0014/one-person-ai-company)
+- **AI video and content:** [Explainer video skill for coding agents](https://github.com/Balance0014/source-to-explainer-video) · [AI pet video storyboard skill](https://github.com/Balance0014/ai-pet-short-video-director) · [Translate English videos to Chinese subtitles](https://github.com/Balance0014/video-translation-x-post) · [Trending GitHub projects to X posts](https://github.com/Balance0014/github-to-x-posts)
+- **Finding users:** [Reddit lead finder Chrome extension](https://github.com/Balance0014/reddit-lead-finder)
+<!-- more-from:end -->
