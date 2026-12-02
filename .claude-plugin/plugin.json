@@ -1,7 +1,7 @@
 {
   "name": "when-to-clear",
   "description": "Shows how much of your Claude Code usage goes to re-reading long conversations, reminds you when a session gets heavy, and writes a handoff note so /clear doesn't lose your place.",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "author": {
     "name": "Balance Zhao",
     "url": "https://github.com/Balance0014"

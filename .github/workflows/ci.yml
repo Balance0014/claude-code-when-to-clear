@@ -31,6 +31,19 @@ jobs:
           out=$(echo "{\"transcript_path\":\"$RUNNER_TEMP/t.jsonl\",\"session_id\":\"ci\"}" | HOME="$RUNNER_TEMP/home" python when_to_clear.py hook --at 200k)
           echo "$out"
           echo "$out" | python -c 'import json,sys; assert "302k" in json.load(sys.stdin)["systemMessage"]'
+      - name: The status line runs the way Claude Code calls it
+        run: |
+          left=$(( $(date +%s) + 200 ))
+          gone=$(( $(date +%s) - 400 ))
+          for case in "true $left" "true $gone"; do
+            set -- $case
+            echo '{"version":"2.1.334","model":{"id":"claude-opus-5-5"},"prompt_cache":{"warm":'$1',"caching_observed":true,"ttl":"5m","expires_at":'$2',"recache_tokens_if_cold":348000}}' \
+              | NO_COLOR=1 COLUMNS=200 python when_to_clear.py statusline
+          done > "$RUNNER_TEMP/line.txt"
+          cat "$RUNNER_TEMP/line.txt"
+          grep -q '^cache warm until .* (3m left of 5m) .*: \$1.74 instead of \$0.07$' "$RUNNER_TEMP/line.txt"
+          grep -q '^cache cold since .*\$1.74 instead of \$0.07 · done with this task? /clear costs less$' "$RUNNER_TEMP/line.txt"
+          echo '{"version":"2.1.334"}' | python when_to_clear.py statusline | grep -qx ''
       - name: The report runs on an empty machine
         run: python when_to_clear.py --dir "$RUNNER_TEMP/none" | grep -q "No Claude Code usage"
       - name: Plugin files are valid JSON

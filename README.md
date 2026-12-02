@@ -6,7 +6,7 @@
 
 ![when-to-clear report: 81% of the work happened in conversations over 200k tokens; restarting at 200k would have saved about a quarter](docs/demo.svg)
 
-This is a local report, a Claude Code Stop hook, and a handoff skill for people whose Claude Code usage gets eaten by long conversations. It reads the token counts already saved in your sessions, shows how much of the work happened after the context got large, reminds you when it's time to /clear, and can write a handoff note so a new session can pick up where you left off. Nothing is sent anywhere.
+This is a local report, a Claude Code Stop hook, a handoff skill and a status line for people whose Claude Code usage gets eaten by long conversations. It reads the token counts already saved in your sessions, shows how much of the work happened after the context got large, reminds you when it's time to /clear, counts down to when your prompt cache goes cold, and can write a handoff note so a new session can pick up where you left off. Nothing is sent anywhere.
 
 Install in Claude Code:
 
@@ -15,7 +15,7 @@ Install in Claude Code:
 /plugin install when-to-clear@when-to-clear
 ```
 
-That adds the /clear reminder and the handoff skill. The usage report runs from a clone: `python3 when_to_clear.py`.
+That adds the /clear reminder and the handoff skill. The usage report runs from a clone: `python3 when_to_clear.py`. The cache countdown is a status line you add once ([setup](#install)).
 
 Every reply re-sends the whole conversation. Caching cuts the price of that to a tenth, but at 400k tokens even "ok, go on" re-reads 400k tokens before the model writes a word.
 
@@ -28,7 +28,7 @@ I ran the report on my own sessions on October 28, 2026. Over the last 7 days (9
 
 Over 30 days, 90% of the work was past 200k, and restarting there would have saved 37%.
 
-## Three parts
+## Four parts
 
 **1. The report.** Clone the repo (or download `when_to_clear.py`) and run:
 
@@ -65,6 +65,14 @@ With the default 200k, it reminds you again every 100k (300k, 400k and so on), o
 Read HANDOFF.md and continue from Next step.
 ```
 
+**4. The cache countdown.** A status line that answers "if I step away now, when does my cache go cold, and what will the next turn cost me?"
+
+![Claude Code status line from when-to-clear: cache warm until 14:28 with 4 minutes left; a warning 45 seconds before it goes cold; then cold, where the next turn re-caches 348k tokens for $1.74 instead of $0.07](docs/cache-countdown.svg)
+
+Claude Code keeps your conversation in the prompt cache for 5 minutes after its last request, or for an hour on the longer TTL. Come back after that and the next turn writes the whole conversation to the cache again, at the cache-write price. On Opus 5.5 that costs 25 times the warm price with the 5-minute cache, and 40 times with the 1-hour cache.
+
+The status line shows when the cache goes cold and what the next turn will cost if it does: the tokens Claude Code will re-cache, priced for your model, next to what the same turn costs while the cache is warm. It turns yellow in the last minute and red once the cache is cold. Past 200k tokens it also says what to do. In the last minute, it says to write the handoff now, because once the cache is cold the handoff request re-caches the whole conversation first. Once it's cold, it says to `/clear` if you're done with the task, because a fresh session starts much smaller. Wide terminals get the full sentence and narrow ones a shorter version.
+
 ## Install
 
 **Claude Code**, as a plugin (reminder and handoff skill):
@@ -86,6 +94,31 @@ Then start a new session. The report isn't part of the plugin; run it from a clo
 }
 ```
 
+**Cache countdown** (a status line; needs Claude Code 2.1.251 or later). Save the script where it won't move:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Balance0014/claude-code-when-to-clear/main/when_to_clear.py -o ~/.claude/when_to_clear.py
+```
+
+Then add it to `~/.claude/settings.json`:
+
+```json
+{
+  "statusLine": { "type": "command", "command": "python3 ~/.claude/when_to_clear.py statusline", "refreshInterval": 5 }
+}
+```
+
+`refreshInterval` re-runs it every 5 seconds, so the countdown keeps moving while you're away. Add `--warn 2m` to the command to be warned earlier (the default is 60 seconds), or `--at 150k` to change when the hint appears. The status line lives in your own settings, so this step is the same with or without the plugin.
+
+Already have a status line? A status line can print more than one row, so point `command` at a script that runs both:
+
+```sh
+#!/bin/sh
+input=$(cat)
+printf '%s' "$input" | ~/.claude/your-statusline.sh
+printf '%s' "$input" | python3 ~/.claude/when_to_clear.py statusline
+```
+
 **Codex:** `npx skills add Balance0014/claude-code-when-to-clear -g -a codex -y` puts the handoff skill in `~/.agents/skills`, where [Codex looks for skills](https://developers.openai.com/codex/skills). Then say "write a handoff" or type `$handoff`. The skill ends by telling you to `/clear`; in Codex, start a new chat instead.
 
 **Other agents:** `npx skills add Balance0014/claude-code-when-to-clear` installs the handoff skill.
@@ -95,6 +128,8 @@ Then start a new session. The report isn't part of the plugin; run it from a clo
 The report reads the token counts Claude Code already saves with every reply in `~/.claude/projects`. "Work" weights each token the way the API prices it, relative to a fresh input token: cache reads 0.1×, cache writes 1.25× (the 5-minute cache price), output 5×. Anthropic doesn't publish how plan limits weigh each kind, so read the percentages as shares of the work, not as exact plan usage.
 
 The saving replays your own history. Whenever a conversation would have passed the size you set, it restarts from that session's own starting size plus 30k (a ~5k note and ~25k of files read again), and it charges for writing the note. It assumes the rest of the session would have gone the same way. If your agent has to re-read much more after a restart, your real saving is smaller; change `HANDOFF` in the script to model that.
+
+**Cache countdown.** Claude Code passes a [`prompt_cache` object](https://code.claude.com/docs/en/statusline#prompt-cache-fields) to status line commands: whether the cache is warm, its TTL (`5m` or `1h`), when it expires, and how many tokens the next request re-caches if the cache has gone cold by then. The script prices those tokens at the [API list price](https://platform.claude.com/docs/en/about-claude/pricing) for your model: the 5-minute or 1-hour cache-write price when cold, the cache-read price when warm (prices checked December 2, 2026). It counts only the conversation being re-cached, not your new message or Claude's reply. On a Claude subscription you don't pay these dollars; they show the difference in cost, and Anthropic doesn't publish how plan limits weigh each kind of token. For a model the script doesn't know, it shows tokens only.
 
 Nothing is sent anywhere. Codex logs aren't supported yet. On Windows, if `python3` isn't on your PATH, use `python` instead.
 
@@ -113,7 +148,13 @@ No. `/clear` starts a new conversation with empty context ([Claude Code commands
 At a stopping point once the conversation is past about 200k tokens; that's the reminder's default, and you can change it with `--at`. On my history, restarting at 200k with a handoff note would have saved about a quarter of the work. Try other sizes with `python3 when_to_clear.py --at 150k`.
 
 **What does when-to-clear actually do?**  
-Three things: a report you run locally on your Claude Code transcripts, a Stop hook that reminds you when a conversation passes 200k tokens (it never blocks), and a handoff skill that writes `HANDOFF.md` so you can `/clear` and continue.
+Four things: a report you run locally on your Claude Code transcripts, a Stop hook that reminds you when a conversation passes 200k tokens (it never blocks), a handoff skill that writes `HANDOFF.md` so you can `/clear` and continue, and a status line that counts down to when your prompt cache goes cold and shows what the next turn will cost.
+
+**How long does the Claude Code prompt cache last?**  
+Five minutes after the last request, or an hour with the longer TTL. By default Claude Code asks for an hour for the main conversation on a Claude subscription within your plan's usage, and five minutes with an API key, a cloud provider, or once you're on usage credits ([how Claude Code uses prompt caching](https://code.claude.com/docs/en/prompt-caching)). The cache countdown shows which one you're on and when it runs out.
+
+**What does it cost to step away from Claude Code?**  
+If you come back after the cache has expired, the next turn writes the whole conversation to the cache again. With 348k tokens on Opus 5.5 and the 5-minute cache, that's $1.74 at list price instead of $0.07 while the cache is warm. The cache countdown shows that number for your own session before you leave.
 
 **Does it send my sessions anywhere?**  
 No. The report reads token counts Claude Code already saves in `~/.claude/projects`. Nothing is sent anywhere.
@@ -122,7 +163,7 @@ No. The report reads token counts Claude Code already saves in `~/.claude/projec
 No. It only leaves a short note, once per 100k past the threshold you set (default 200k).
 
 **Does it work with Codex?**  
-The handoff skill does: `npx skills add Balance0014/claude-code-when-to-clear -g -a codex -y` installs it where Codex looks for skills. The report doesn't read Codex logs yet, and the reminder is a Claude Code hook.
+The handoff skill does: `npx skills add Balance0014/claude-code-when-to-clear -g -a codex -y` installs it where Codex looks for skills. The report doesn't read Codex logs yet, and the reminder and the cache countdown are Claude Code only.
 
 **How do I run the report?**  
 Clone the repo (or download `when_to_clear.py`) and run `python3 when_to_clear.py`. Options include `--days 30`, `--at 150k`, and `--json`.

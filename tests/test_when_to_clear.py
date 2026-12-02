@@ -123,5 +123,89 @@ class Hook(unittest.TestCase):
         self.assertEqual(W.hook(200_000), 0)
 
 
+NOW = 1_764_000_000
+
+
+def session(left=252, warm=True, ttl='5m', tokens=348_000, model='claude-opus-5-5', **cache):
+    """Status line input, shaped like the docs' example: the cache goes cold `left` seconds from NOW."""
+    pc = {'warm': warm, 'caching_observed': True, 'ttl': ttl, 'expires_at': None if left is None else NOW + left,
+          'recache_tokens_if_cold': tokens}
+    pc.update(cache)
+    return {'version': '2.1.334', 'model': {'id': model}, 'prompt_cache': pc}
+
+
+class StatusLine(unittest.TestCase):
+    def line(self, data, **kw):
+        return W.statusline(data, now=NOW, **kw)
+
+    def test_warm_shows_when_it_goes_cold_and_what_a_cold_turn_costs(self):
+        text, state = self.line(session())
+        self.assertEqual(state, 'warm')
+        self.assertIn(f'cache warm until {W._clock(NOW + 252)} (4m left of 5m)', text)
+        self.assertIn('re-caches 348k tokens: $1.74 instead of $0.07', text)   # Opus 5.5: $5 write, $0.20 read
+
+    def test_one_hour_cache_is_priced_at_the_one_hour_write_rate(self):
+        text, _ = self.line(session(left=3_100, ttl='1h', model='claude-sonnet-5-5[1m]'))
+        self.assertIn('(51m left of 1h)', text)
+        self.assertIn('$1.39 instead of $0.03', text)                          # Sonnet 5.5: $4 write, $0.10 read
+
+    def test_warns_in_the_last_minute(self):
+        text, state = self.line(session(left=45))
+        self.assertEqual(state, 'soon')
+        self.assertIn('cache goes cold in 0:45', text)
+        self.assertIn('write the handoff now', text)                           # 348k is past the 200k default
+        self.assertNotIn('handoff', self.line(session(left=45, tokens=90_000))[0])
+        self.assertEqual(self.line(session(left=100), warn=120)[1], 'soon')
+
+    def test_cold_after_expiry_even_if_the_last_data_said_warm(self):
+        text, state = self.line(session(left=-400))
+        self.assertEqual(state, 'cold')
+        self.assertIn(f'cache cold since {W._clock(NOW - 400)}', text)
+        self.assertIn('/clear costs less', text)
+
+    def test_cold_when_the_last_reply_had_no_cache(self):
+        text, state = self.line(session(left=None, warm=False, model='claude-fable-5-2'))
+        self.assertEqual(state, 'cold')
+        self.assertTrue(text.startswith('cache cold · the next turn re-caches 348k tokens: $3.48'))
+
+    def test_unknown_model_gets_tokens_without_dollars(self):
+        text, _ = self.line(session(model='some-gateway-model'))
+        self.assertIn('re-caches 348k tokens', text)
+        self.assertNotIn('$', text)
+
+    def test_no_cost_right_after_compaction(self):
+        text, _ = self.line(session(tokens=None))
+        self.assertEqual(text, f'cache warm until {W._clock(NOW + 252)} (4m left of 5m)')
+
+    def test_fits_the_terminal(self):
+        for width in (200, 76, 46, 10):
+            text, _ = self.line(session(left=45), width=width)
+            self.assertTrue(len(text) <= width or text == 'cache cold in 0:45', (width, text))
+        self.assertEqual(self.line(session(left=45), width=30)[0], 'cache cold in 0:45')
+
+    def test_quiet_before_the_first_reply_and_honest_when_caching_is_off(self):
+        self.assertEqual(W.statusline({'version': '2.1.334'}), ('', None))
+        self.assertIn('2.1.251', W.statusline({'version': '2.1.200'})[0])
+        self.assertIn('none reported', self.line(session(caching_observed=False))[0])
+
+    def test_haiku_long_prompt_rates(self):
+        self.assertEqual(W.prices('claude-haiku-5-5', 90_000), (0.125, 0.20, 0.01))
+        self.assertEqual(W.prices('claude-haiku-5-5', 150_000), W.HAIKU_LONG)
+        self.assertEqual(W.prices('claude-sonnet-4-5-20250929'), (3.75, 6, 0.30))
+        self.assertIsNone(W.prices('claude-3-5-sonnet-20241022'))
+
+    def test_command_never_fails(self):
+        os.environ['NO_COLOR'] = '1'
+        try:
+            for stdin in (json.dumps(session(left=-10)), 'garbage', '[]', ''):
+                sys.stdin = io.StringIO(stdin)
+                buf = io.StringIO()
+                with redirect_stdout(buf):
+                    self.assertEqual(W.status_main('200k', '60'), 0)
+                self.assertNotIn('\033', buf.getvalue())
+        finally:
+            del os.environ['NO_COLOR']
+
+
 if __name__ == '__main__':
     unittest.main()
