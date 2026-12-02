@@ -71,7 +71,7 @@ Read HANDOFF.md and continue from Next step.
 
 Claude Code keeps your conversation in the prompt cache for 5 minutes after its last request, or for an hour on the longer TTL. Come back after that and the next turn writes the whole conversation to the cache again, at the cache-write price. On Opus 5.5 that costs 25 times the warm price with the 5-minute cache, and 40 times with the 1-hour cache.
 
-The status line shows when the cache goes cold and what the next turn will cost if it does: the tokens Claude Code will re-cache, priced for your model, next to what the same turn costs while the cache is warm. It turns yellow in the last minute and red once the cache is cold. Past 200k tokens it adds a hint. Before the cache goes cold, it says to write the handoff now, because once the cache is cold the handoff request re-caches the whole conversation first. After it's cold, it says to `/clear` if you're done with the task, because a fresh session starts much smaller. Wide terminals get the full sentence and narrow ones a shorter version.
+The status line shows when the cache goes cold and what the next turn will cost if it does: the tokens Claude Code will re-cache, priced for your model, next to what the same turn costs while the cache is warm. It turns yellow in the last minute and red once the cache is cold. Past 200k tokens it also says what to do. In the last minute, it says to write the handoff now, because once the cache is cold the handoff request re-caches the whole conversation first. Once it's cold, it says to `/clear` if you're done with the task, because a fresh session starts much smaller. Wide terminals get the full sentence and narrow ones a shorter version.
 
 ## Install
 
@@ -83,6 +83,16 @@ The status line shows when the cache goes cold and what the next turn will cost 
 ```
 
 Then start a new session. The report isn't part of the plugin; run it from a clone as shown above.
+
+**Without the plugin system:** add the reminder to `~/.claude/settings.json`, with `--at` set to the size you want:
+
+```json
+{
+  "hooks": {
+    "Stop": [{ "hooks": [{ "type": "command", "command": "python3 /path/to/when_to_clear.py hook --at 200k" }] }]
+  }
+}
+```
 
 **Cache countdown** (a status line; needs Claude Code 2.1.251 or later). Save the script where it won't move:
 
@@ -107,16 +117,6 @@ Already have a status line? A status line can print more than one row, so point 
 input=$(cat)
 printf '%s' "$input" | ~/.claude/your-statusline.sh
 printf '%s' "$input" | python3 ~/.claude/when_to_clear.py statusline
-```
-
-**Without the plugin system:** add the reminder to `~/.claude/settings.json`, with `--at` set to the size you want:
-
-```json
-{
-  "hooks": {
-    "Stop": [{ "hooks": [{ "type": "command", "command": "python3 /path/to/when_to_clear.py hook --at 200k" }] }]
-  }
-}
 ```
 
 **Codex:** `npx skills add Balance0014/claude-code-when-to-clear -g -a codex -y` puts the handoff skill in `~/.agents/skills`, where [Codex looks for skills](https://developers.openai.com/codex/skills). Then say "write a handoff" or type `$handoff`. The skill ends by telling you to `/clear`; in Codex, start a new chat instead.

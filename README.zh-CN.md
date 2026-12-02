@@ -60,7 +60,7 @@ Read HANDOFF.md and continue from Next step.
 
 Claude Code 会把对话放进提示缓存，从最后一次请求算起保留 5 分钟；用更长的 TTL 则保留 1 小时。过了这个时间再回来，下一句话要把整段对话按缓存写入价重新写进缓存。在 Opus 5.5 上，用 5 分钟缓存，这一句是缓存还热时的 25 倍价钱；用 1 小时缓存是 40 倍。
 
-状态栏显示缓存几点变冷，以及变冷后下一句要花多少：Claude Code 要重新写入缓存的 token 数，按你用的模型定价，旁边是缓存还热时同一句话的价钱。最后一分钟变黄，变冷后变红。对话超过 20 万 token 时还会多一句建议：变冷之前，让你现在就写交接，因为变冷之后，写交接这一句本身就要先把整段对话重新写进缓存；变冷之后，如果手上的事已经做完，让你 `/clear`，因为新会话小得多。终端宽就显示整句，窄就显示短句。
+状态栏显示缓存几点变冷，以及变冷后下一句要花多少：Claude Code 要重新写入缓存的 token 数，按你用的模型定价，旁边是缓存还热时同一句话的价钱。最后一分钟变黄，变冷后变红。对话超过 20 万 token 时还会多一句建议：最后一分钟，让你现在就写交接，因为变冷之后，写交接这一句本身就要先把整段对话重新写进缓存；变冷之后，如果手上的事已经做完，让你 `/clear`，因为新会话小得多。终端宽就显示整句，窄就显示短句。
 
 ## 安装
 
@@ -72,6 +72,16 @@ Claude Code 会把对话放进提示缓存，从最后一次请求算起保留 5
 ```
 
 装完开一个新会话。报告不在插件里，要像上面那样从克隆的仓库里运行。
+
+**不用插件：** 在 `~/.claude/settings.json` 里加上提醒，`--at` 改成你想要的大小：
+
+```json
+{
+  "hooks": {
+    "Stop": [{ "hooks": [{ "type": "command", "command": "python3 /path/to/when_to_clear.py hook --at 200k" }] }]
+  }
+}
+```
 
 **缓存倒计时**（状态栏，需要 Claude Code 2.1.251 或更新）。先把脚本放到一个固定的位置：
 
@@ -96,16 +106,6 @@ curl -fsSL https://raw.githubusercontent.com/Balance0014/claude-code-when-to-cle
 input=$(cat)
 printf '%s' "$input" | ~/.claude/your-statusline.sh
 printf '%s' "$input" | python3 ~/.claude/when_to_clear.py statusline
-```
-
-**不用插件：** 在 `~/.claude/settings.json` 里加上提醒，`--at` 改成你想要的大小：
-
-```json
-{
-  "hooks": {
-    "Stop": [{ "hooks": [{ "type": "command", "command": "python3 /path/to/when_to_clear.py hook --at 200k" }] }]
-  }
-}
 ```
 
 **Codex：** `npx skills add Balance0014/claude-code-when-to-clear -g -a codex -y` 会把交接技能装进 `~/.agents/skills`，也就是 [Codex 找技能的位置](https://developers.openai.com/codex/skills)。装好后说「写个交接」或输入 `$handoff`。技能最后会让你 `/clear`，在 Codex 里改成开一个新对话。
