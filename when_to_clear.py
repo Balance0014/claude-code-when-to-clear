@@ -14,6 +14,9 @@ Usage:
   when_to_clear.py [--days 7] [--at 200k] [--dir ~/.claude/projects] [--json]
   when_to_clear.py hook [--at 200k]     Stop hook: a one-line reminder when a session passes
                                         the size (once per size step, never blocks)
+  when_to_clear.py statusline [--warn 60] [--at 200k]
+                                        Status line: when the prompt cache goes cold and what
+                                        the next turn costs then (Claude Code 2.1.251+)
 
 Costs are weighted the way the API prices them, relative to a fresh input token:
 cache reads 0.1x, cache writes 1.25x, output 5x. Anthropic doesn't publish how plan limits
@@ -23,8 +26,10 @@ Standard library only. Python 3.9+. Reads local files, sends nothing anywhere.
 import glob
 import json
 import os
+import re
 import statistics
 import sys
+import time
 from datetime import datetime, timedelta, timezone
 
 ROOT = os.path.expanduser('~/.claude/projects')
@@ -37,6 +42,22 @@ W_READ, W_WRITE, W_OUT = 0.1, 1.25, 5.0
 HANDOFF = 30_000
 HANDOFF_COST = 2_000
 BREAK = 300               # seconds of quiet before a full re-send counts as "after a break"
+
+# API list prices in dollars per million tokens: (5-minute cache write, 1-hour cache write, cache read).
+# From https://platform.claude.com/docs/en/about-claude/pricing, checked 2026-12-02. Only the status
+# line uses them; models not listed get a token count without a dollar figure.
+PRICES = {
+    'fable-5-2': (10, 16, 0.20), 'mythos-5-2': (10, 16, 0.20),
+    'fable-5-1': (12.5, 20, 0.25), 'mythos-5-1': (12.5, 20, 0.25),
+    'fable-5': (12.5, 20, 1.00), 'mythos-5': (12.5, 20, 1.00),
+    'opus-5-5': (5, 8, 0.20), 'opus-5': (6.25, 10, 0.50),
+    'opus-4-8': (6.25, 10, 0.50), 'opus-4-7': (6.25, 10, 0.50), 'opus-4-6': (6.25, 10, 0.50),
+    'opus-4-5': (6.25, 10, 0.50), 'opus-4-1': (18.75, 30, 1.50), 'opus-4': (18.75, 30, 1.50),
+    'sonnet-5-5': (2.5, 4, 0.10), 'sonnet-5': (2.5, 4, 0.20),
+    'sonnet-4-6': (3.75, 6, 0.30), 'sonnet-4-5': (3.75, 6, 0.30), 'sonnet-4': (3.75, 6, 0.30),
+    'haiku-5-5': (0.125, 0.20, 0.01), 'haiku-4-5': (1.25, 2, 0.10),
+}
+HAIKU_LONG = (0.625, 1.00, 0.05)   # Claude Haiku 5.5 when the prompt is over 100k tokens
 
 
 def size(text):
@@ -217,23 +238,138 @@ def hook(at):
     return 0
 
 
+def prices(model_id, tokens=0):
+    """List prices for a model id as Claude Code reports it, such as 'claude-opus-5-5[1m]',
+    'claude-sonnet-4-5-20250929' or 'us.anthropic.claude-haiku-4-5-20251001-v1:0'. None if unknown."""
+    m = re.search(r'claude-(fable|mythos|opus|sonnet|haiku)-(\d+)(?:-(\d{1,2}))?(?!\d)', str(model_id or '').lower())
+    if not m:
+        return None
+    key = '-'.join(p for p in m.groups() if p)
+    return HAIKU_LONG if key == 'haiku-5-5' and tokens > 100_000 else PRICES.get(key)
+
+
+def seconds(text):
+    """'60' or '60s' -> 60, '2m' -> 120."""
+    t = str(text).strip().lower()
+    return int(float(t[:-1]) * 60) if t.endswith('m') else int(float(t[:-1] if t.endswith('s') else t))
+
+
+def _clock(ts):
+    return datetime.fromtimestamp(ts).strftime('%H:%M')
+
+
+def _left(s):
+    s = max(0, int(s))
+    return f'{s // 60}:{s % 60:02d}' if s < 120 else f'{s // 60}m'
+
+
+def _usd(x):
+    return '<$0.01' if x < 0.005 else f'${x:,.2f}'
+
+
+def _version(v):
+    try:
+        return tuple(int(p) for p in str(v).split('.')[:3])
+    except ValueError:
+        return None
+
+
+def statusline(data, now=None, at=200_000, warn=60, width=None):
+    """Status line text: when the prompt cache goes cold, and what the next turn costs once it has.
+
+    Reads the `prompt_cache` object Claude Code passes to status line commands (2.1.251 and later):
+    `warm`, `ttl`, `expires_at` and `recache_tokens_if_cold`. Returns (text, state), state being
+    'warm', 'soon', 'cold' or None. With `width`, picks the longest wording that fits.
+    """
+    pc = data.get('prompt_cache')
+    if not isinstance(pc, dict):
+        v = _version(data.get('version'))
+        if v and v < (2, 1, 251):
+            return 'when-to-clear: the cache countdown needs Claude Code 2.1.251 or later', None
+        return '', None                                  # no reply in this session yet
+    if not pc.get('caching_observed'):
+        return "prompt cache: none reported (caching is off, or your provider doesn't report it)", None
+    now = time.time() if now is None else now
+    ttl = pc.get('ttl') if pc.get('ttl') in ('5m', '1h') else '5m'
+    exp = pc.get('expires_at')
+    exp = exp if isinstance(exp, (int, float)) and not isinstance(exp, bool) else None
+    left = exp - now if exp is not None and pc.get('warm') else None
+    tokens = pc.get('recache_tokens_if_cold')
+    tokens = tokens if isinstance(tokens, int) and not isinstance(tokens, bool) and tokens > 0 else None
+
+    full = brief = ''                                    # what the next turn costs if the cache is cold
+    if tokens:
+        full, brief = f're-caches {human(tokens)} tokens', f'{human(tokens)} re-cached'
+        p = prices((data.get('model') or {}).get('id'), tokens)
+        if p:
+            cold, warm = tokens * p[0 if ttl == '5m' else 1] / 1e6, tokens * p[2] / 1e6
+            full += f': {_usd(cold)} instead of {_usd(warm)}'
+            brief += f', {_usd(cold)} instead of {_usd(warm)}'
+    big = tokens is not None and tokens >= at
+    if left is not None and left > warn:
+        state, tip, tip_short = 'warm', '', ''
+        head, short = f'cache warm until {_clock(exp)} ({_left(left)} left of {ttl})', f'cache warm until {_clock(exp)} ({_left(left)} left)'
+        full, brief = full and f' · if it goes cold, the next turn {full}', brief and f' · if it goes cold: {brief}'
+    elif left is not None and left > 0:
+        state = 'soon'
+        tip, tip_short = (' · leaving? write the handoff now', ' · leaving? write a handoff') if big else ('', '')
+        head, short = f'cache goes cold in {_left(left)}, at {_clock(exp)}', f'cache cold in {_left(left)}'
+        full, brief = full and f' · then the next turn {full}', brief and f' · then {brief}'
+    else:
+        state = 'cold'
+        tip, tip_short = (' · done with this task? /clear costs less', ' · done? /clear costs less') if big else ('', '')
+        head = f'cache cold since {_clock(exp)}' if exp is not None and exp <= now else 'cache cold'
+        short = 'cache cold'
+        full, brief = full and f' · the next turn {full}', brief and f' · next turn: {brief}'
+    options = [head + full + tip, head + brief + tip_short, short + brief + tip_short, short + brief, short]
+    if width:
+        return next((o for o in options if len(o) <= width), short), state
+    return options[0], state
+
+
+COLORS = {'warm': '32', 'soon': '1;33', 'cold': '31'}   # green, bold yellow, red
+
+
+def status_main(at, warn):
+    """Status line command: Claude Code sends session JSON on stdin and shows what this prints."""
+    try:
+        at, warn = size(at), seconds(warn)
+    except ValueError:
+        print('when-to-clear: --at takes a size like 200k, --warn a time like 60 or 2m')
+        return 0
+    try:
+        buf = getattr(sys.stdin, 'buffer', None)
+        data = json.loads((buf.read().decode('utf-8', 'replace') if buf else sys.stdin.read()) or '{}')
+        cols = int(os.environ.get('COLUMNS') or 0)
+        text, state = statusline(data, at=at, warn=warn, width=cols - 4 if cols > 4 else None)
+        if text and state and not os.environ.get('NO_COLOR'):
+            text = f'\033[{COLORS[state]}m{text}\033[0m'
+        print(text)
+    except Exception:
+        pass
+    return 0
+
+
 def main(argv):
     args = argv[1:]
-    opt = {'--days': '7', '--at': '200k', '--dir': ROOT}
-    mode = 'hook' if args[:1] == ['hook'] else 'report'
-    args = args[1:] if mode == 'hook' else args
+    opt = {'--days': '7', '--at': '200k', '--dir': ROOT, '--warn': '60'}
+    mode = args[0] if args[:1] in (['hook'], ['statusline']) else 'report'
+    args = args[1:] if mode != 'report' else args
     as_json = '--json' in args
     args = [a for a in args if a != '--json']
-    for i in range(0, len(args) - 1, 2):
-        if args[i] not in opt:
-            print(__doc__)
-            return 2
-        opt[args[i]] = args[i + 1]
-    if len(args) % 2:
+    bad = len(args) % 2 or any(args[i] not in opt for i in range(0, len(args), 2))
+    if bad and mode == 'statusline':                    # one line: whatever this prints is the status line
+        print('when-to-clear: statusline takes --warn (like 60 or 2m) and --at (like 200k)')
+        return 0
+    if bad:
         print(__doc__)
         return 2
+    for i in range(0, len(args), 2):
+        opt[args[i]] = args[i + 1]
     if mode == 'hook':
         return hook(opt['--at'])
+    if mode == 'statusline':
+        return status_main(opt['--at'], opt['--warn'])
     try:
         at = size(opt['--at'])
     except ValueError:

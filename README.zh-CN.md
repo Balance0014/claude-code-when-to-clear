@@ -6,7 +6,7 @@
 
 ![when-to-clear 报告：81% 的用量发生在对话超过 20 万 token 之后；到 20 万就重开，大约能省四分之一](docs/demo.svg)
 
-这是一份本机报告、一个 Claude Code Stop 钩子和一个交接技能，写给用量被长对话吃掉的 Claude Code 用户。它读取会话里本来就存着的 token 数，算出有多少用量发生在上下文变长之后；到该 /clear 的时候提醒你；还能写一张交接便条，让新会话从你停下的地方接着干。数据不会发到任何地方。
+这是一份本机报告、一个 Claude Code Stop 钩子、一个交接技能和一条状态栏，写给用量被长对话吃掉的 Claude Code 用户。它读取会话里本来就存着的 token 数，算出有多少用量发生在上下文变长之后；到该 /clear 的时候提醒你；倒数提示缓存还有多久变冷；还能写一张交接便条，让新会话从你停下的地方接着干。数据不会发到任何地方。
 
 在 Claude Code 里安装：
 
@@ -15,7 +15,7 @@
 /plugin install when-to-clear@when-to-clear
 ```
 
-装上就有 /clear 提醒和交接技能。用量报告要克隆仓库后运行 `python3 when_to_clear.py`。
+装上就有 /clear 提醒和交接技能。用量报告要克隆仓库后运行 `python3 when_to_clear.py`。缓存倒计时是一条状态栏，加一次就行（[安装](#安装)）。
 
 AI 每回一句话，都要把整段对话重新发一遍。有缓存，这部分只收一折，可对话到了 40 万 token，你哪怕只说一句「好，继续」，模型动笔之前也要先把这 40 万重读一遍。
 
@@ -28,7 +28,7 @@ AI 每回一句话，都要把整段对话重新发一遍。有缓存，这部�
 
 按 30 天算，90% 的用量发生在 20 万之后，到 20 万就重开能省 37%。
 
-## 三样东西
+## 四样东西
 
 **1. 报告。** 克隆仓库（或者只下载 `when_to_clear.py`），然后运行：
 
@@ -54,6 +54,14 @@ At your next stopping point, ask Claude to write a handoff note, then /clear and
 Read HANDOFF.md and continue from Next step.
 ```
 
+**4. 缓存倒计时。** 一条状态栏，回答「我现在走开，缓存几点变冷？变冷后下一句要花多少？」
+
+![when-to-clear 在 Claude Code 状态栏里的缓存倒计时：缓存热到 14:28，还剩 4 分钟；变冷前 45 秒提醒；变冷后，下一句要重新写入 34.8 万 token 的缓存，花 $1.74 而不是 $0.07](docs/cache-countdown.svg)
+
+Claude Code 会把对话放进提示缓存，从最后一次请求算起保留 5 分钟；用更长的 TTL 则保留 1 小时。过了这个时间再回来，下一句话要把整段对话按缓存写入价重新写进缓存。在 Opus 5.5 上，用 5 分钟缓存，这一句是缓存还热时的 25 倍价钱；用 1 小时缓存是 40 倍。
+
+状态栏显示缓存几点变冷，以及变冷后下一句要花多少：Claude Code 要重新写入缓存的 token 数，按你用的模型定价，旁边是缓存还热时同一句话的价钱。最后一分钟变黄，变冷后变红。对话超过 20 万 token 时还会多一句建议：变冷之前，让你现在就写交接，因为变冷之后，写交接这一句本身就要先把整段对话重新写进缓存；变冷之后，如果手上的事已经做完，让你 `/clear`，因为新会话小得多。终端宽就显示整句，窄就显示短句。
+
 ## 安装
 
 **Claude Code 插件**（提醒 + 交接技能）：
@@ -64,6 +72,31 @@ Read HANDOFF.md and continue from Next step.
 ```
 
 装完开一个新会话。报告不在插件里，要像上面那样从克隆的仓库里运行。
+
+**缓存倒计时**（状态栏，需要 Claude Code 2.1.251 或更新）。先把脚本放到一个固定的位置：
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Balance0014/claude-code-when-to-clear/main/when_to_clear.py -o ~/.claude/when_to_clear.py
+```
+
+再加进 `~/.claude/settings.json`：
+
+```json
+{
+  "statusLine": { "type": "command", "command": "python3 ~/.claude/when_to_clear.py statusline", "refreshInterval": 5 }
+}
+```
+
+`refreshInterval` 让它每 5 秒重跑一次，你离开键盘时倒计时也照样走。想早点提醒，在命令后面加 `--warn 2m`（默认 60 秒）；`--at 150k` 改变出现建议的对话大小。状态栏写在你自己的设置里，所以装不装插件，这一步都一样。
+
+已经有状态栏了？状态栏可以输出多行，把 `command` 指向一个同时运行两者的脚本：
+
+```sh
+#!/bin/sh
+input=$(cat)
+printf '%s' "$input" | ~/.claude/your-statusline.sh
+printf '%s' "$input" | python3 ~/.claude/when_to_clear.py statusline
+```
 
 **不用插件：** 在 `~/.claude/settings.json` 里加上提醒，`--at` 改成你想要的大小：
 
@@ -84,6 +117,8 @@ Read HANDOFF.md and continue from Next step.
 报告读的是 Claude Code 每次回复时本来就记在 `~/.claude/projects` 里的 token 数。「用量」按 API 价格加权，以一个新输入 token 为 1：读缓存 0.1、写缓存 1.25（5 分钟缓存的价格）、输出 5。Anthropic 没有公开套餐额度怎么给这几类算权重，所以这些百分比请当作「工作量占比」看，不是套餐用量的精确值。
 
 「能省多少」是拿你自己的历史重放出来的：对话一超过你设的大小，就当作在那里重开，新会话从这个会话自己的起步大小再加 3 万开始（约 5 千的便条，加约 2.5 万要重新读的文件），并算上写便条的成本。它假设会话后面的内容不变。如果你的 AI 重开后要重读的东西多得多，实际能省的会更少，可以改脚本里的 `HANDOFF` 来估。
+
+**缓存倒计时。** Claude Code 会把一个 [`prompt_cache` 对象](https://code.claude.com/docs/en/statusline#prompt-cache-fields)传给状态栏命令：缓存热不热、TTL（`5m` 或 `1h`）、几点过期，以及缓存变冷后下一次请求要重新写入多少 token。脚本按你所用模型的 [API 标价](https://platform.claude.com/docs/en/about-claude/pricing)给这些 token 定价：变冷时用 5 分钟或 1 小时的缓存写入价，还热时用读缓存价（价格核对于 2026 年 12 月 2 日）。只算重新写入缓存的那段对话，不含你新发的话和 Claude 的回复。用 Claude 订阅套餐的话，这些美元不用你付，它只是让你看清差多少；Anthropic 没有公开套餐额度怎么给各类 token 算权重。脚本不认识的模型，只显示 token 数。
 
 数据不发往任何地方。暂不支持 Codex 的记录。Windows 上如果没有 `python3` 命令，改用 `python`。
 
