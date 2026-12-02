@@ -75,6 +75,8 @@ Read HANDOFF.md and continue from Next step.
 }
 ```
 
+**Codex：** `npx skills add Balance0014/claude-code-when-to-clear -g -a codex -y` 会把交接技能装进 `~/.agents/skills`，也就是 [Codex 找技能的位置](https://developers.openai.com/codex/skills)。装好后说「写个交接」或输入 `$handoff`。技能最后会让你 `/clear`，在 Codex 里改成开一个新对话。
+
 **其他 agent:** `npx skills add Balance0014/claude-code-when-to-clear` 安装交接技能。
 
 ## 数字怎么算的
