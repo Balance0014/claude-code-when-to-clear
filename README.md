@@ -86,6 +86,8 @@ Then start a new session. The report isn't part of the plugin; run it from a clo
 }
 ```
 
+**Codex:** `npx skills add Balance0014/claude-code-when-to-clear -g -a codex -y` puts the handoff skill in `~/.agents/skills`, where [Codex looks for skills](https://developers.openai.com/codex/skills). Then say "write a handoff" or type `$handoff`. The skill ends by telling you to `/clear`; in Codex, start a new chat instead.
+
 **Other agents:** `npx skills add Balance0014/claude-code-when-to-clear` installs the handoff skill.
 
 ## How the numbers work
@@ -120,7 +122,7 @@ No. The report reads token counts Claude Code already saves in `~/.claude/projec
 No. It only leaves a short note, once per 100k past the threshold you set (default 200k).
 
 **Does it work with Codex?**  
-The handoff skill can be installed for other agents with `npx skills add Balance0014/claude-code-when-to-clear`. Codex logs aren't supported by the report yet.
+The handoff skill does: `npx skills add Balance0014/claude-code-when-to-clear -g -a codex -y` installs it where Codex looks for skills. The report doesn't read Codex logs yet, and the reminder is a Claude Code hook.
 
 **How do I run the report?**  
 Clone the repo (or download `when_to_clear.py`) and run `python3 when_to_clear.py`. Options include `--days 30`, `--at 150k`, and `--json`.
